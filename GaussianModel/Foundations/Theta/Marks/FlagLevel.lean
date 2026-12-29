@@ -27,26 +27,34 @@ variable {y z V}
 theorem meanOn_eq_zero (m : y.mean = 0) (h : ∀ t, rk (y t ⊓ V) = rk (y t) * rk V) : y.meanOn V = 0 := by
   simpa [m] using (y.integrates_covOn V).unique .zero (by simp [h])
 
-theorem inv_le_dist {R : ℝ} (p : 0 < R) (iy : Integrable (· ^ 4) y.law) (iz : Integrable (· ^ 4) z.law)
-    (hy : ∫ x, x ^ 4 ∂y.law ≤ R ^ 2 / 16) (hz : ∫ x, x ^ 4 ∂z.law ≤ R ^ 2 / 16) (d : d2 y z ^ 2 = 2) : R⁻¹ ≤ dist y z := by
+private theorem fourth_moment_step {R : ℝ} (p : 0 < R) (u v : ℝ) :
+    3 * R ^ 2 * (u - v) ^ 2 ≤ 4 * R ^ 3 * |u - v| + 2 * (u ^ 4 + v ^ 4) := by
+  have h : (|u - v| ^ 2) ^ 2 ≤ 8 * (u ^ 4 + v ^ 4) := by
+    rw [sq_abs]
+    linarith only [show 0 ≤ (u + v) ^ 2 * ((u + v) ^ 2 + 6 * (u - v) ^ 2) by positivity]
+  rw [← sq_abs (u - v)]
+  have k : 0 ≤ |u - v| * (|u - v| - 2 * R) ^ 2 * (|u - v| + 4 * R) := by positivity
+  linarith only [h, k]
+
+/-- A single fourth-moment bound suffices for separation in the flag metric. -/
+theorem inv_le_dist_of_fourth_add_le {R : ℝ} (p : 0 < R) (iy : Integrable (· ^ 4) y.law) (iz : Integrable (· ^ 4) z.law)
+    (h : (∫ x, x ^ 4 ∂y.law) + (∫ x, x ^ 4 ∂z.law) ≤ R ^ 2) (d : d2 y z ^ 2 = 2) : R⁻¹ ≤ dist y z := by
   rw [← joint_fst y z] at iy; rw [← joint_snd y z] at iz
   have a : Integrable (fun p => p.1 ^ 4) (joint y z) := iy.comp_measurable measurable_fst
   have b : Integrable (fun p => p.2 ^ 4) (joint y z) := iz.comp_measurable measurable_snd
-  have c := ((memLp_sub y z).integrable one_le_two).abs.const_mul (R ^ 3)
-  have e := (a.fun_add b).const_mul 8
-  have := integral_mono ((memLp_sub y z).integrable_sq.const_mul (R ^ 2)) (c.fun_add e) fun (u, v) => by
-    have h : (|u - v| ^ 2) ^ 2 ≤ 8 * (u ^ 4 + v ^ 4) := by
-      have := pow_le_pow_left₀ (sq_nonneg _) (show (u - v) ^ 2 ≤ 2 * (u ^ 2 + v ^ 2) by nlinarith [sq_nonneg (u + v)]) 2
-      rw [sq_abs]; nlinarith [sq_nonneg (u ^ 2 - v ^ 2)]
-    dsimp only; rw [← sq_abs (u - v)]
-    have n := abs_nonneg (u - v)
-    generalize |u - v| = w at *
-    have : 0 ≤ w * (w - R) ^ 2 * (w + R) + w ^ 3 * R := by positivity
-    linarith
+  have c := ((memLp_sub y z).integrable one_le_two).abs.const_mul (4 * R ^ 3)
+  have e := (a.fun_add b).const_mul 2
+  have := integral_mono ((memLp_sub y z).integrable_sq.const_mul (3 * R ^ 2)) (c.fun_add e)
+    fun (u, v) => fourth_moment_step p u v
   rw [integral_add c e] at this
   simp only [integral_const_mul] at this
   rw [integral_add a b, ← d2_sq_eq_integral, ← dist_def, d, integral_fst y z (· ^ 4), integral_snd y z (· ^ 4)] at this
-  rw [inv_le_iff_one_le_mul₀ p]; exact le_of_mul_le_mul_left (by linarith) (pow_pos p 2)
+  rw [inv_le_iff_one_le_mul₀ p]
+  exact le_of_mul_le_mul_left (by linarith only [this, h]) (pow_pos p 2)
+
+theorem inv_le_dist {R : ℝ} (p : 0 < R) (iy : Integrable (· ^ 4) y.law) (iz : Integrable (· ^ 4) z.law)
+    (hy : ∫ x, x ^ 4 ∂y.law ≤ R ^ 2 / 16) (hz : ∫ x, x ^ 4 ∂z.law ≤ R ^ 2 / 16) (d : d2 y z ^ 2 = 2) : R⁻¹ ≤ dist y z := by
+  exact inv_le_dist_of_fourth_add_le p iy iz (by linarith only [hy, hz, sq_nonneg R]) d
 
 theorem integrates_tails {R : ℝ} (p : 0 < R) (n : ‖y‖ ^ 2 = 1) :
     ∃ v ≤ 2 / R, Integrates (fun t => exc (y t) (const R t) + exc (const (-R) t) (y t)) v := by
